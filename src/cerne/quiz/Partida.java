@@ -49,6 +49,7 @@ public final class Partida {
 
     // ENCONTRO 3 / DESAFIO 3: o limite mora na frente do recurso. Aqui o recurso é a sala: N vagas.
     private final Semaphore vagas;
+    private final int maximoDeJogadores;
 
     // A fase atual. ENCONTRO 2: compareAndSet resolve "verificar e depois agir" sem trava.
     private final AtomicReference<Fase> fase;
@@ -63,6 +64,7 @@ public final class Partida {
         this.perguntas = perguntas;
         this.duracaoMs = duracaoMs;
         this.vagas = new Semaphore(maximoDeJogadores);
+        this.maximoDeJogadores = maximoDeJogadores;
         this.fase = new AtomicReference<>(aguardando());
     }
 
@@ -94,7 +96,31 @@ public final class Partida {
     }
 
     public Jogador jogador(String id) {
-        return id == null ? null : porId.get(id);
+        Jogador j = id == null ? null : porId.get(id);
+        if (j != null) {
+            j.visto();
+        }
+        return j;
+    }
+
+    /**
+     * Antes de começar, libera a vaga de quem fechou a página (sem aparecer há mais de {@code millis}).
+     * Depois que o jogo começa, ninguém sai: a pontuação fica no placar.
+     */
+    public int removerInativos(long millis) {
+        if (fase.get().tipo() != Tipo.AGUARDANDO) {
+            return 0;
+        }
+        int removidos = 0;
+        for (Jogador j : porId.values()) {
+            // remove(chave, valor): só quem de fato tirou o jogador do mapa devolve a vaga, uma vez só.
+            if (j.inativoHaMaisDe(millis) && porId.remove(j.id(), j)) {
+                porNome.remove(j.nome().toLowerCase(Locale.ROOT), j);
+                vagas.release();
+                removidos++;
+            }
+        }
+        return removidos;
     }
 
     public Resultado responder(String idDoJogador, int opcao) {
@@ -185,6 +211,7 @@ public final class Partida {
     public Fase fase() { return fase.get(); }
     public List<Pergunta> perguntas() { return perguntas; }
     public int quantidadeDeJogadores() { return porId.size(); }
+    public int maximoDeJogadores() { return maximoDeJogadores; }
 
     /** Placar: uma cópia ordenada. Quem lê não segura trava nenhuma; quem soma pontos não espera o placar. */
     public List<Jogador> placar() {

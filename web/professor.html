@@ -41,7 +41,7 @@ td{padding:6px 14px;border-bottom:1px solid #2A3D55}td.n{text-align:right;font-v
     </div>
   </header>
   <div class="numeros">
-    <span><b id="jogadores">0</b> na sala</span>
+    <span><b id="jogadores">0</b> / <span id="maximo">0</span> na sala</span>
     <span><b id="respondidos">0</b> responderam</span>
     <span><b id="requisicoes">0</b> requisições</span>
     <span><b id="recusadas">0</b> recusadas</span>
@@ -77,7 +77,7 @@ td{padding:6px 14px;border-bottom:1px solid #2A3D55}td.n{text-align:right;font-v
   }
 
   function desenhar(e) {
-    $('jogadores').textContent = e.jogadores; $('respondidos').textContent = e.respondidos;
+    $('jogadores').textContent = e.jogadores; $('maximo').textContent = e.maximo; $('respondidos').textContent = e.respondidos;
     $('requisicoes').textContent = e.requisicoes; $('recusadas').textContent = e.recusadas;
     $('avancar').textContent = e.fase === 'AGUARDANDO' ? 'Começar' : e.fase === 'RESULTADO' && e.indice + 1 >= e.total ? 'Ver vencedores' : 'Próxima pergunta';
     $('avancar').disabled = e.fase === 'PERGUNTA' || e.fase === 'FIM';

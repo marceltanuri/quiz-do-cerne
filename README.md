@@ -38,7 +38,7 @@ java -cp out cerne.quiz.QuizDoCerne
 | `PORTA` | 8088 | Porta HTTP |
 | `HOST` | 127.0.0.1 (0.0.0.0 no Docker) | Endereço em que o servidor escuta |
 | `SEGUNDOS` | 20 | Tempo de cada pergunta |
-| `MAXIMO` | 200 | Vagas na sala |
+| `MAXIMO` | 50 | Jogadores simultâneos na sala (`Semaphore`); antes de começar, quem some por 45 s devolve a vaga |
 | `CHAVE` | aleatória | Chave do professor |
 | `PAISES` | BR | Países aceitos (cabeçalho `CF-IPCountry` do Cloudflare), separados por vírgula |
 | `PAIS_DESCONHECIDO` | bloquear | `permitir` deixa entrar quem chega pelo túnel sem país identificado |
@@ -49,6 +49,7 @@ java -cp out cerne.quiz.QuizDoCerne
 - **Só pelo túnel:** a porta fica em `127.0.0.1` da máquina do professor; de fora, só pelo Cloudflare.
 - **País:** quem chega pelo túnel com país diferente de `PAISES` (ou sem país) recebe 403.
 - **Limite por IP:** um balde de fichas por IP (`CF-Connecting-IP`). Geral folgado, porque uma turma inteira pode sair pelo mesmo IP da empresa; para entrar no jogo, 40 de uma vez e depois 1 por segundo.
+- **Máximo de jogadores:** `MAXIMO` (padrão 50) vagas; a 51ª pessoa recebe "sala cheia".
 - **Professor:** ações exigem a chave no cabeçalho `X-Chave`.
 - **Entrada:** nome limpo (letras, números, espaço, ponto, hífen; até 20), corpo limitado a 2 KB, texto exibido sempre como texto (nunca como HTML), cabeçalhos `Content-Security-Policy`, `nosniff`, `no-store`.
 - **Contêiner:** usuário sem privilégios, disco só leitura, nenhuma capacidade do kernel, `no-new-privileges`, limites de memória, CPU e processos.
@@ -61,7 +62,7 @@ java -cp out cerne.quiz.QuizDoCerne
 | `QuizDoCerne.java` | `LongAdder` para contar requisições; gancho de desligamento que fecha os executores | 2, 3 |
 | `Partida.java` | `AtomicReference<Fase>` + `compareAndSet`: relógio, última resposta e professor encerram a pergunta uma vez só | 2 |
 | `Partida.java` | `putIfAbsent`: só a primeira resposta vale; nome repetido recusado | 2 |
-| `Partida.java` | `Semaphore` com `tryAcquire`: vagas na sala, o limite na frente do recurso | 3 (desafio 3) |
+| `Partida.java` | `Semaphore` com `tryAcquire`: vagas na sala (máximo de jogadores simultâneos), o limite na frente do recurso; `remove(chave, valor)` devolve a vaga uma vez só | 3 (desafio 3) |
 | `Partida.java` | `ScheduledExecutorService`: o relógio que encerra a pergunta | 3 |
 | `Partida.java` | `AtomicIntegerArray`: contagem por opção | 2 |
 | `Jogador.java` | `AtomicInteger` (pontos), `LongAdder` (acertos), `volatile` (última pontuação) | 2 |

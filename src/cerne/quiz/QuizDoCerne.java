@@ -28,7 +28,7 @@ import com.sun.net.httpserver.HttpServer;
  * Quiz do Cerne: um jogo de perguntas e respostas feito só com o JDK 21, sem framework.
  * <pre>
  * uso: java -cp out cerne.quiz.QuizDoCerne
- * variáveis: HOST (127.0.0.1; no Docker 0.0.0.0) · PORTA (8088) · SEGUNDOS por pergunta (20) · MAXIMO de jogadores (200) · PAISES (BR)
+ * variáveis: HOST (127.0.0.1; no Docker 0.0.0.0) · PORTA (8088) · SEGUNDOS por pergunta (20) · MAXIMO de jogadores (50) · PAISES (BR)
  *            PAIS_DESCONHECIDO (bloquear | permitir) · LIMITE_POR_SEGUNDO (60) · CHAVE do professor (aleatória)
  * </pre>
  */
@@ -60,7 +60,7 @@ public final class QuizDoCerne {
         boolean bloquearDesconhecido = !"permitir".equalsIgnoreCase(System.getenv("PAIS_DESCONHECIDO"));
         double porSegundo = inteiro("LIMITE_POR_SEGUNDO", 60);
 
-        Partida partida = new Partida(Perguntas.todas(), duracaoMs, inteiro("MAXIMO", 200));
+        Partida partida = new Partida(Perguntas.todas(), duracaoMs, inteiro("MAXIMO", 50));
         Porteiro porteiro = new Porteiro(paises, bloquearDesconhecido,
                 new Porteiro.Limite(porSegundo, porSegundo * 2),     // geral: folgado (a turma pode sair por um IP só)
                 new Porteiro.Limite(1, 40));                          // entrar: 40 de uma vez, depois 1 por segundo
@@ -77,6 +77,8 @@ public final class QuizDoCerne {
         ScheduledExecutorService faxina = Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().name("faxina").daemon().factory());
         faxina.scheduleAtFixedRate(porteiro::limpar, 1, 1, TimeUnit.MINUTES);
+        // Na sala de espera, quem sumiu há mais de 45 s devolve a vaga.
+        faxina.scheduleAtFixedRate(() -> partida.removerInativos(45_000), 15, 15, TimeUnit.SECONDS);
 
         // ENCONTRO 3: pool que ninguém fecha deixa thread viva. Ctrl+C fecha tudo na ordem.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -87,8 +89,8 @@ public final class QuizDoCerne {
         }));
 
         servidor.start();
-        System.out.printf("Quiz do Cerne em http://localhost:%d  (%d perguntas, %d s cada, países %s%s)%n",
-                porta, partida.perguntas().size(), duracaoMs / 1000, paises, bloquearDesconhecido ? "" : " + desconhecido");
+        System.out.printf("Quiz do Cerne em http://localhost:%d  (%d perguntas, %d s cada, até %d jogadores, países %s%s)%n",
+                porta, partida.perguntas().size(), duracaoMs / 1000, partida.maximoDeJogadores(), paises, bloquearDesconhecido ? "" : " + desconhecido");
         System.out.printf("Professor: http://localhost:%d/professor#%s%n", porta, chave);
     }
 
@@ -151,7 +153,7 @@ public final class QuizDoCerne {
             }
             json(troca, 200, "{\"id\":" + j(jogador.id()) + ",\"nome\":" + j(jogador.nome()) + "}");
         } catch (IllegalStateException cheia) {
-            texto(troca, 503, "A sala está cheia.");
+            texto(troca, 503, "A sala está cheia (" + partida.maximoDeJogadores() + " jogadores).");
         }
     }
 
@@ -194,6 +196,7 @@ public final class QuizDoCerne {
         s.append("\"fase\":").append(j(f.tipo().name()));
         s.append(",\"indice\":").append(f.indice()).append(",\"total\":").append(ps.size());
         s.append(",\"jogadores\":").append(partida.quantidadeDeJogadores());
+        s.append(",\"maximo\":").append(partida.maximoDeJogadores());
         s.append(",\"respondidos\":").append(f.respostas().size());
         s.append(",\"restanteMs\":").append(f.restanteMs()).append(",\"duracaoMs\":").append(f.duracaoMs());
         boolean mostrarPergunta = f.tipo() == Partida.Tipo.PERGUNTA || f.tipo() == Partida.Tipo.RESULTADO;

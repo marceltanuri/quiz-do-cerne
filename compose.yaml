@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:8088:8088"     # só a máquina do professor enxerga; de fora, só pelo túnel
     environment:
       SEGUNDOS: "${SEGUNDOS:-20}"
+      MAXIMO: "${MAXIMO:-50}"           # jogadores simultâneos na sala
       PAISES: "BR"
       PAIS_DESCONHECIDO: "bloquear"
       LIMITE_POR_SEGUNDO: "60"

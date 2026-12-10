@@ -18,6 +18,8 @@ public final class Jogador {
     private final LongAdder acertos = new LongAdder();
     // ENCONTRO 2: volatile basta: uma thread escreve (a do aluno), as outras só leem; não há operação composta.
     private volatile int pontosDaUltima;
+    // Última vez que o aluno apareceu (consultou o estado ou respondeu). Mesma regra: volatile basta.
+    private volatile long vistoEmNanos = System.nanoTime();
 
     Jogador(String id, String nome) {
         this.id = id;
@@ -40,6 +42,14 @@ public final class Jogador {
         pontos.set(0);
         acertos.reset();
         pontosDaUltima = 0;
+    }
+
+    void visto() {
+        vistoEmNanos = System.nanoTime();
+    }
+
+    boolean inativoHaMaisDe(long millis) {
+        return System.nanoTime() - vistoEmNanos > millis * 1_000_000;
     }
 
     public String id() { return id; }
