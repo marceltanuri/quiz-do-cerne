@@ -1,0 +1,24 @@
+# docker compose up --build   (a chave do professor sai no log: docker compose logs quiz)
+services:
+  quiz:
+    build: .
+    image: quiz-do-cerne
+    container_name: quiz-do-cerne
+    ports:
+      - "127.0.0.1:8088:8088"     # só a máquina do professor enxerga; de fora, só pelo túnel
+    environment:
+      SEGUNDOS: "${SEGUNDOS:-20}"
+      PAISES: "BR"
+      PAIS_DESCONHECIDO: "bloquear"
+      LIMITE_POR_SEGUNDO: "60"
+      CHAVE: "${CHAVE:-}"
+    read_only: true                # disco só leitura
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]                # nenhuma capacidade do kernel
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 2
+    pids_limit: 256                # threads de plataforma limitadas; as virtuais não contam aqui
+    restart: "no"

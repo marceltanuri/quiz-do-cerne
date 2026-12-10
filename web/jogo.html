@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz do Cerne</title>
+<style>
+:root{--escuro:#13202F;--claro:#F5F3EE;--acento:#C8661E;--azul:#2C6AA8;--ok:#2E7D4F;--erro:#B3261E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--escuro);color:var(--claro);font:17px/1.45 system-ui,Arial,sans-serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:28px;margin:8px 0 4px}
+.sub{color:#C9D3DC;margin:0 0 20px}
+.cartao{background:#1D2E42;border-radius:12px;padding:18px}
+input{width:100%;font-size:18px;padding:12px;border-radius:8px;border:0;margin:10px 0}
+button{font:inherit;border:0;border-radius:10px;padding:14px;cursor:pointer}
+.entrar{background:var(--acento);color:#fff;width:100%;font-weight:600}
+.topo{display:flex;justify-content:space-between;gap:12px;color:#C9D3DC;font-size:15px;margin-bottom:10px}
+.barra{height:10px;background:#2A3D55;border-radius:6px;overflow:hidden;margin:8px 0 16px}
+.barra div{height:100%;background:var(--acento);width:100%}
+.enunciado{font-size:21px;font-weight:600;margin:0 0 16px}
+.opcoes{display:grid;gap:10px}
+.opcao{display:flex;gap:12px;align-items:center;text-align:left;color:#fff;font-size:17px;min-height:56px}
+.opcao b{font-size:20px;width:28px;flex:none}
+.o0{background:#2C6AA8}.o1{background:#A8541E}.o2{background:#5B6B2A}.o3{background:#6A3D8F}
+.opcao[disabled]{opacity:.45;cursor:default}
+.opcao.minha{opacity:1;outline:4px solid #fff}
+.opcao.certa{opacity:1;outline:4px solid #7CE0A3}
+.aviso{margin-top:14px;padding:12px;border-radius:8px;background:#22364D}
+.aviso.ok{background:var(--ok)}.aviso.erro{background:var(--erro)}
+.expl{color:#C9D3DC;margin-top:12px}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+td{padding:6px 4px;border-bottom:1px solid #2A3D55}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.grande{font-size:44px;font-weight:700;color:var(--acento);margin:6px 0}
+.msg{color:#F0A35E;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+  <h1>Quiz do Cerne</h1>
+  <p class="sub">Concorrência em Java: o que vimos até aqui.</p>
+
+  <section id="telaEntrar" class="cartao" hidden>
+    <label for="nome">Seu nome (como a turma conhece você)</label>
+    <input id="nome" maxlength="20" autocomplete="off">
+    <button class="entrar" id="botaoEntrar">Entrar no jogo</button>
+    <p class="msg" id="msgEntrar"></p>
+  </section>
+
+  <section id="telaJogo" hidden>
+    <div class="topo"><span id="quem"></span><span id="meusPontos"></span></div>
+    <div id="conteudo" class="cartao"></div>
+  </section>
+</main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  let id = null, nome = null, ultimo = null, prazoLocal = 0, duracao = 1;
+  try { id = localStorage.getItem('quizId'); nome = localStorage.getItem('quizNome'); } catch (e) {}
+
+  function el(tag, cls, texto) { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; }
+
+  async function entrar() {
+    const n = $('nome').value.trim();
+    $('msgEntrar').textContent = '';
+    const r = await fetch('/api/entrar', { method: 'POST', body: n });
+    if (!r.ok) { $('msgEntrar').textContent = await r.text(); return; }
+    const d = await r.json();
+    id = d.id; nome = d.nome;
+    try { localStorage.setItem('quizId', id); localStorage.setItem('quizNome', nome); } catch (e) {}
+    mostrarJogo();
+  }
+  $('botaoEntrar').addEventListener('click', entrar);
+  $('nome').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+
+  function mostrarJogo() { $('telaEntrar').hidden = true; $('telaJogo').hidden = false; $('quem').textContent = nome; }
+
+  async function responder(i) {
+    const r = await fetch('/api/responder?id=' + encodeURIComponent(id) + '&opcao=' + i, { method: 'POST' });
+    atualizar();
+    if (!r.ok) { const d = await r.json().catch(() => ({})); if (d.resultado === 'JOGADOR_DESCONHECIDO') sair(); }
+  }
+
+  function sair() { try { localStorage.removeItem('quizId'); } catch (e) {} id = null; $('telaJogo').hidden = true; $('telaEntrar').hidden = false; }
+
+  function desenhar(e) {
+    const c = $('conteudo');
+    const chave = e.fase + e.indice + ':' + (e.eu ? e.eu.resposta : '') + ':' + (e.placar ? e.placar.length : 0) + ':' + (e.eu ? e.eu.pontos : '');
+    if (e.fase === 'PERGUNTA') { prazoLocal = performance.now() + e.restanteMs; duracao = e.duracaoMs; }
+    $('meusPontos').textContent = e.eu ? e.eu.pontos + ' pontos · ' + e.eu.posicao + 'º' : '';
+    if (chave === ultimo) return;
+    ultimo = chave;
+    c.replaceChildren();
+
+    if (e.fase === 'AGUARDANDO') {
+      c.append(el('p', 'grande', e.jogadores), el('p', null, 'na sala. O professor começa em instantes.'));
+      return;
+    }
+    if (e.fase === 'FIM') {
+      c.append(el('p', 'enunciado', 'Fim de jogo!'));
+      if (e.eu) c.append(el('p', 'grande', e.eu.posicao + 'º lugar'), el('p', null, e.eu.pontos + ' pontos'));
+      c.append(placar(e.placar));
+      return;
+    }
+    const resultado = e.fase === 'RESULTADO';
+    c.append(el('p', 'sub', 'Pergunta ' + (e.indice + 1) + ' de ' + e.total));
+    if (!resultado) { const b = el('div', 'barra'); b.append(el('div')); b.firstChild.id = 'tempo'; c.append(b); }
+    c.append(el('p', 'enunciado', e.enunciado));
+    const ops = el('div', 'opcoes');
+    const minha = e.eu ? e.eu.resposta : -1;
+    e.opcoes.forEach((t, i) => {
+      const b = el('button', 'opcao o' + i);
+      b.append(el('b', null, 'ABCD'[i]), el('span', null, t));
+      if (resultado || minha >= 0) b.disabled = true;
+      if (i === minha) b.classList.add('minha');
+      if (resultado && i === e.correta) b.classList.add('certa');
+      b.addEventListener('click', () => responder(i));
+      ops.append(b);
+    });
+    c.append(ops);
+    if (!resultado && minha >= 0) c.append(el('p', 'aviso', 'Resposta registrada. Aguarde o tempo acabar.'));
+    if (resultado) {
+      const acertou = minha === e.correta;
+      c.append(el('p', 'aviso ' + (acertou ? 'ok' : 'erro'),
+        minha < 0 ? 'Sem resposta nesta.' : acertou ? 'Acertou! +' + e.eu.ultima + ' pontos' : 'Não foi dessa vez.'));
+      c.append(el('p', 'expl', e.explicacao));
+      c.append(placar(e.placar));
+    }
+  }
+
+  function placar(lista) {
+    const t = el('table');
+    (lista || []).forEach((p, i) => {
+      const tr = el('tr'); tr.append(el('td', null, (i + 1) + 'º'), el('td', null, p.nome), el('td', 'n', p.pontos)); t.append(tr);
+    });
+    return t;
+  }
+
+  function relogio() {
+    const t = document.getElementById('tempo');
+    if (t) t.style.width = Math.max(0, (prazoLocal - performance.now()) / duracao * 100) + '%';
+    requestAnimationFrame(relogio);
+  }
+  requestAnimationFrame(relogio);
+
+  async function atualizar() {
+    if (!id) return;
+    try {
+      const r = await fetch('/api/estado?id=' + encodeURIComponent(id));
+      if (!r.ok) return;
+      const e = await r.json();
+      if (!e.eu) { sair(); return; }
+      desenhar(e);
+    } catch (err) {}
+  }
+  setInterval(atualizar, 1000);
+
+  if (id) { mostrarJogo(); atualizar(); } else { $('telaEntrar').hidden = false; }
+}
+</script>
+</body>
+</html>

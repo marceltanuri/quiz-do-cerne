@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz do Cerne · professor</title>
+<style>
+:root{--escuro:#13202F;--claro:#F5F3EE;--acento:#C8661E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--escuro);color:var(--claro);font:20px/1.4 system-ui,Arial,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.endereco{font-size:30px;font-weight:700;color:#F0A35E;word-break:break-all}
+.botoes{display:flex;gap:10px}
+button{font:inherit;border:0;border-radius:10px;padding:12px 20px;cursor:pointer;background:#2A3D55;color:#fff}
+#avancar{background:var(--acento);font-weight:600}
+.numeros{display:flex;gap:28px;color:#C9D3DC;margin:14px 0}
+.numeros b{color:#fff;font-size:28px}
+.enunciado{font-size:34px;font-weight:600;margin:10px 0 18px}
+.barra{height:14px;background:#2A3D55;border-radius:7px;overflow:hidden}
+.barra div{height:100%;background:var(--acento)}
+.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.opcao{padding:16px;border-radius:10px;font-size:22px;display:flex;justify-content:space-between;gap:12px}
+.o0{background:#2C6AA8}.o1{background:#A8541E}.o2{background:#5B6B2A}.o3{background:#6A3D8F}
+.opcao.certa{outline:6px solid #7CE0A3}
+.expl{color:#C9D3DC;margin-top:16px}
+table{border-collapse:collapse;margin-top:14px;min-width:50%}
+td{padding:6px 14px;border-bottom:1px solid #2A3D55}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.podio{font-size:40px;font-weight:700;color:#F0A35E}
+.msg{color:#F0A35E}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div>Entre em</div><div class="endereco" id="endereco"></div></div>
+    <div class="botoes">
+      <button id="avancar">Avançar</button>
+      <button id="encerrar">Encerrar pergunta</button>
+      <button id="reiniciar">Reiniciar</button>
+    </div>
+  </header>
+  <div class="numeros">
+    <span><b id="jogadores">0</b> na sala</span>
+    <span><b id="respondidos">0</b> responderam</span>
+    <span><b id="requisicoes">0</b> requisições</span>
+    <span><b id="recusadas">0</b> recusadas</span>
+  </div>
+  <p class="msg" id="msg"></p>
+  <section id="palco"></section>
+</main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const chave = location.hash.slice(1);
+  let prazoLocal = 0, duracao = 1, ultimo = null;
+  $('endereco').textContent = location.origin;
+
+  function el(tag, cls, texto) { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; }
+
+  async function chamar(acao) {
+    try {
+      const r = await fetch('/api/professor/' + acao, { method: 'POST', headers: { 'X-Chave': chave } });
+      if (!r.ok) { $('msg').textContent = await r.text(); return; }
+      $('msg').textContent = '';
+      desenhar(await r.json());
+    } catch (e) { $('msg').textContent = 'Sem conexão com o servidor.'; }
+  }
+  $('avancar').addEventListener('click', () => chamar('avancar'));
+  $('encerrar').addEventListener('click', () => chamar('encerrar'));
+  $('reiniciar').addEventListener('click', () => { const ok = $('reiniciar').dataset.ok; if (ok) { delete $('reiniciar').dataset.ok; $('reiniciar').textContent = 'Reiniciar'; chamar('reiniciar'); } else { $('reiniciar').dataset.ok = 1; $('reiniciar').textContent = 'Confirmar reinício'; } });
+
+  function placar(lista, n) {
+    const t = el('table');
+    lista.slice(0, n).forEach((p, i) => { const tr = el('tr'); tr.append(el('td', null, (i + 1) + 'º'), el('td', null, p.nome), el('td', 'n', p.pontos + ' pts'), el('td', 'n', p.acertos + ' acertos')); t.append(tr); });
+    return t;
+  }
+
+  function desenhar(e) {
+    $('jogadores').textContent = e.jogadores; $('respondidos').textContent = e.respondidos;
+    $('requisicoes').textContent = e.requisicoes; $('recusadas').textContent = e.recusadas;
+    $('avancar').textContent = e.fase === 'AGUARDANDO' ? 'Começar' : e.fase === 'RESULTADO' && e.indice + 1 >= e.total ? 'Ver vencedores' : 'Próxima pergunta';
+    $('avancar').disabled = e.fase === 'PERGUNTA' || e.fase === 'FIM';
+    $('encerrar').disabled = e.fase !== 'PERGUNTA';
+    if (e.fase === 'PERGUNTA') { prazoLocal = performance.now() + e.restanteMs; duracao = e.duracaoMs; }
+    const chaveTela = e.fase + e.indice + ':' + (e.fase === 'AGUARDANDO' ? e.jogadores : '') + (e.fase === 'RESULTADO' || e.fase === 'FIM' ? JSON.stringify(e.placar) + e.porOpcao : '');
+    if (chaveTela === ultimo) return;
+    ultimo = chaveTela;
+    const p = $('palco'); p.replaceChildren();
+    if (e.fase === 'AGUARDANDO') {
+      p.append(el('p', 'enunciado', 'Abram o endereço acima, escrevam o nome e esperem.'));
+      p.append(placar(e.placar, 200));
+      return;
+    }
+    if (e.fase === 'FIM') {
+      p.append(el('p', 'enunciado', 'Vencedores'));
+      e.placar.slice(0, 3).forEach((x, i) => p.append(el('p', 'podio', (i + 1) + 'º · ' + x.nome + ' · ' + x.pontos + ' pts')));
+      p.append(placar(e.placar, 20));
+      return;
+    }
+    const resultado = e.fase === 'RESULTADO';
+    p.append(el('p', null, 'Pergunta ' + (e.indice + 1) + ' de ' + e.total));
+    if (!resultado) { const b = el('div', 'barra'); const t = el('div'); t.id = 'tempo'; b.append(t); p.append(b); }
+    p.append(el('p', 'enunciado', e.enunciado));
+    const ops = el('div', 'opcoes');
+    e.opcoes.forEach((t, i) => {
+      const o = el('div', 'opcao o' + i); o.append(el('span', null, 'ABCD'[i] + ' · ' + t));
+      if (resultado) { o.append(el('b', null, e.porOpcao[i])); if (i === e.correta) o.classList.add('certa'); }
+      ops.append(o);
+    });
+    p.append(ops);
+    if (resultado) { p.append(el('p', 'expl', e.explicacao)); p.append(placar(e.placar, 10)); }
+  }
+
+  function relogio() {
+    const t = document.getElementById('tempo');
+    if (t) t.style.width = Math.max(0, (prazoLocal - performance.now()) / duracao * 100) + '%';
+    requestAnimationFrame(relogio);
+  }
+  requestAnimationFrame(relogio);
+  setInterval(() => chamar('estado'), 1000);
+  chamar('estado');
+}
+</script>
+</body>
+</html>
