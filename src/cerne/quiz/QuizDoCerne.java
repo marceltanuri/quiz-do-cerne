@@ -117,6 +117,7 @@ public final class QuizDoCerne {
 
             switch (metodo + " " + caminho) {
                 case "GET /" -> arquivo(troca, "jogo.html");
+                case "GET /saude" -> saude(troca, "Quiz do Cerne");
                 case "GET /professor" -> arquivo(troca, "professor.html");
                 case "POST /api/entrar" -> entrar(troca, ip);
                 case "GET /api/estado" -> json(troca, 200, estado(partida.jogador(q.get("id")), false));
@@ -252,6 +253,15 @@ public final class QuizDoCerne {
 
     private static void json(HttpExchange troca, int status, String corpo) throws IOException {
         enviar(troca, status, "application/json; charset=utf-8", corpo.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Teste de rede: o aluno chama /saude e vê se chega até aqui (e com que país o Cloudflare o identificou). */
+    private static void saude(HttpExchange troca, String nome) throws IOException {
+        String pais = troca.getRequestHeaders().getFirst("CF-IPCountry");
+        String hora = java.time.LocalTime.now(java.time.ZoneId.of("America/Sao_Paulo")).withNano(0).toString();
+        String ip = Porteiro.ip(troca).replaceAll("[.:][0-9a-fA-F]+$", ".x");
+        System.out.printf("saude %s %s %s%n", hora, pais == null ? "local" : pais, ip);
+        texto(troca, 200, "ok · " + nome + " responde · país " + (pais == null ? "local" : pais) + " · " + hora + "\n");
     }
 
     private static void texto(HttpExchange troca, int status, String corpo) throws IOException {
